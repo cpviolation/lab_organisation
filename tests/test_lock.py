@@ -1,6 +1,8 @@
 import json
 from datetime import datetime, timedelta
 
+import pytest
+
 from labcourse import lock
 from labcourse.config import load_config
 from labcourse.lock import Machine
@@ -77,7 +79,6 @@ def test_cli_warns_when_in_use_elsewhere(tmp_path, monkeypatch, fx):
 
 
 def test_config_unset_variable_is_an_error(tmp_path, monkeypatch):
-    import pytest
     monkeypatch.delenv("LAB_DRIVE", raising=False)
     toml = tmp_path / "course.toml"
     toml.write_text('database = "$LAB_DRIVE/lab/lab.db"\n')
@@ -108,3 +109,22 @@ def test_cli_stops_when_database_folder_is_missing(tmp_path, monkeypatch):
         assert result.exit_code == 1, command
         assert "database folder does not exist" in result.output
     assert not (tmp_path / "drive").exists()
+
+
+def test_gui_stops_when_port_is_busy(tmp_path, monkeypatch):
+    import socket
+
+    from typer.testing import CliRunner
+    from labcourse import cli
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "course.toml").write_text('database = "data/lab.db"\n')
+    monkeypatch.setattr("subprocess.run", lambda *a, **k: pytest.fail("streamlit started"))
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        port = busy.getsockname()[1]
+        assert cli.port_in_use(port)
+        result = CliRunner().invoke(cli.app, ["gui", "--port", str(port), "--no-browser"])
+    assert result.exit_code == 1
+    assert f"port {port} is already in use" in result.output
+    assert not cli.port_in_use(port)
