@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -62,7 +63,13 @@ def load_config(path: str | Path) -> Config:
     def p(key: str, default: str) -> Path:
         # "~" and environment variables are expanded, so that one course.toml can point
         # to e.g. a Google Drive folder on computers with different home directories
-        value = Path(os.path.expandvars(raw.get(key, default))).expanduser()
+        expanded = os.path.expandvars(raw.get(key, default))
+        unset = re.findall(r"\$\{?(\w+)", expanded)
+        if unset:
+            raise ValueError(
+                f"{key} in {path} uses the environment variable {unset[0]}, which is not set "
+                f"on this computer (e.g. add `export {unset[0]}=...` to ~/.zshrc)")
+        value = Path(expanded).expanduser()
         return value if value.is_absolute() else root / value
 
     att = raw.get("attendance", {})
@@ -104,3 +111,16 @@ def load_config(path: str | Path) -> Config:
         ),
         rows_per_table=int(sh.get("rows_per_table", 32)),
     )
+
+
+def missing_database_folder(cfg: Config) -> Path | None:
+    """The database folder, if it is missing and must not be created.
+
+    A missing folder inside the course folder is created (a new course), but one outside
+    it is a wrong path or a synced folder (e.g. Google Drive) that is not available: creating
+    it would start an empty database in the wrong place.
+    """
+    folder = cfg.database.parent
+    if folder.is_dir() or folder.is_relative_to(cfg.root):
+        return None
+    return folder

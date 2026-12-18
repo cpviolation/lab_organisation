@@ -11,7 +11,7 @@ from typing import Callable, Optional
 import typer
 
 from . import analysis, db, importers, legacy, lock, render, repo
-from .config import Config, load_config
+from .config import Config, load_config, missing_database_folder
 from .importers import ImportReport
 
 app = typer.Typer(help="Manage a lab course: students, groups, attendance, exams and printable sheets.",
@@ -40,7 +40,10 @@ class State:
         if self._cfg is None:
             if not self.config_path.exists():
                 fail(f"{self.config_path} not found. Run `lab init` or pass --config.")
-            self._cfg = load_config(self.config_path)
+            try:
+                self._cfg = load_config(self.config_path)
+            except ValueError as e:
+                fail(str(e))
         return self._cfg
 
 
@@ -58,9 +61,19 @@ def main(
                                 help="Course configuration file."),
 ) -> None:
     state.config_path = config.expanduser()
+    state._cfg = None
+
+
+def check_database_folder() -> None:
+    folder = missing_database_folder(state.cfg)
+    if folder:
+        fail(f"the database folder does not exist: {folder}\n"
+             "Check `database` in course.toml and that the synced folder (e.g. Google Drive) "
+             "is available on this computer.")
 
 
 def open_db() -> sqlite3.Connection:
+    check_database_folder()
     other = lock.other_user(state.cfg.database)
     if other is not None:
         typer.secho(f"Warning: the database is in use on another computer ({other.machine_name}, "
@@ -610,6 +623,7 @@ def gui_cmd(
         fail("the GUI needs streamlit: pip install -e '.[gui]'")
     if not state.config_path.exists():
         fail(f"{state.config_path} not found. Run `lab init` or pass --config.")
+    check_database_folder()
     script = Path(__file__).with_name("gui.py")
     env = {**os.environ, "LAB_CONFIG": str(state.config_path.resolve())}
     cmd = [sys.executable, "-m", "streamlit", "run", str(script), "--server.port", str(port),
@@ -625,6 +639,7 @@ def gui_cmd(
 @app.command("backup")
 def backup_cmd() -> None:
     """Make a timestamped copy of the database now."""
+    check_database_folder()
     copy = db.backup(state.cfg.database, state.cfg.backup_dir)
     typer.echo(f"Backup: {copy}" if copy else "No database yet.")
 

@@ -183,3 +183,13 @@ def test_database_in_use_elsewhere(course, monkeypatch, tmp_path):
     assert not at.exception and not at.warning
     assert at.sidebar.radio                 # the app is back
     assert lock.read(database).machine_id == lock.this_machine().id
+
+
+def test_missing_database_folder(monkeypatch, tmp_path):
+    (tmp_path / "course").mkdir()
+    (tmp_path / "course" / "course.toml").write_text(f'database = "{tmp_path}/drive/lab.db"\n')
+    monkeypatch.setenv("LAB_CONFIG", str(tmp_path / "course" / "course.toml"))
+    at = AppTest.from_file(GUI, default_timeout=30).run()
+    assert not at.exception
+    assert at.error and "non esiste" in at.error[0].value
+    assert not (tmp_path / "drive").exists()
