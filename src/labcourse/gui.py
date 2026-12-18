@@ -20,7 +20,7 @@ import streamlit as st
 
 from labcourse import analysis, db, importers, lock, render, repo
 from labcourse.cli import split_ids
-from labcourse.config import Config, load_config
+from labcourse.config import Config, load_config, missing_database_folder
 from labcourse.importers import ImportReport
 
 st.set_page_config(page_title="Laboratorio", page_icon="🧪", layout="wide")
@@ -42,7 +42,11 @@ def get_config() -> Config:
     if not path.exists():
         st.error(f"File di configurazione non trovato: `{path}`. Esegui `lab init` nella cartella del corso.")
         st.stop()
-    return _load_config(str(path), path.stat().st_mtime)
+    try:
+        return _load_config(str(path), path.stat().st_mtime)
+    except ValueError as e:
+        st.error(f"Errore in `{path}`: {e}")
+        st.stop()
 
 
 @st.cache_resource
@@ -906,6 +910,12 @@ PAGES = {
 
 def main() -> None:
     cfg = get_config()
+    folder = missing_database_folder(cfg)
+    if folder:
+        st.error(f"**La cartella del database non esiste:** `{folder}`  \n"
+                 "Controlla `database` in `course.toml` e che la cartella sincronizzata "
+                 "(es. Google Drive) sia disponibile su questo computer.")
+        st.stop()
     check_lock(cfg)
     conn = connect(cfg)
     try:

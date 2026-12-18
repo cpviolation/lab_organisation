@@ -122,10 +122,18 @@ opening it on the other computer.
 
 - In Google Drive for desktop, use *Mirror files* or make the folder *Available offline*.
 - Point `course.toml` to the file; `~` and environment variables are expanded, so the same
-  `course.toml` works on computers with different home folders:
+  `course.toml` works on computers with different home folders and Drive languages
+  (*My Drive* / *Il mio Drive*):
   ```toml
-  database = "~/Library/CloudStorage/GoogleDrive-<account>/My Drive/lab/lab.db"
+  database = "$LAB_DRIVE/LaboratorioI/data/lab.db"
   ```
+  `source setup.sh` sets `LAB_DRIVE` to the Drive folder of the computer if it finds exactly one;
+  otherwise (or to use `lab` without `setup.sh`) set it in `~/.zshrc`:
+  ```bash
+  export LAB_DRIVE="$HOME/Library/CloudStorage/GoogleDrive-<account>/My Drive"
+  ```
+- If the database folder does not exist (Drive not running, wrong path, `LAB_DRIVE` not set),
+  `lab` and the GUI stop with an error instead of creating an empty database elsewhere.
 - The GUI writes `lab.db.lock` next to the database. If another computer used the database in the
   last 12 hours, the GUI shows a warning and waits for confirmation before continuing (the `lab`
   command prints a warning). The lock is removed when the GUI stops. It is only as up to date as the

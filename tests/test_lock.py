@@ -74,3 +74,37 @@ def test_cli_warns_when_in_use_elsewhere(tmp_path, monkeypatch, fx):
     assert "another computer" not in ok(runner, "students", "list")
     lock.acquire(load_config(tmp_path / "course.toml").database, B)
     assert "in use on another computer (casa" in ok(runner, "students", "list")
+
+
+def test_config_unset_variable_is_an_error(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.delenv("LAB_DRIVE", raising=False)
+    toml = tmp_path / "course.toml"
+    toml.write_text('database = "$LAB_DRIVE/lab/lab.db"\n')
+    with pytest.raises(ValueError, match="LAB_DRIVE.*not set"):
+        load_config(toml)
+
+
+def test_missing_database_folder(tmp_path):
+    from labcourse.config import missing_database_folder
+    toml = tmp_path / "course" / "course.toml"
+    toml.parent.mkdir()
+    toml.write_text(f'database = "{tmp_path}/drive/lab/lab.db"\n')
+    assert missing_database_folder(load_config(toml)) == tmp_path / "drive" / "lab"
+    (tmp_path / "drive" / "lab").mkdir(parents=True)
+    assert missing_database_folder(load_config(toml)) is None
+    toml.write_text('database = "data/new/lab.db"\n')   # inside the course folder: created
+    assert missing_database_folder(load_config(toml)) is None
+
+
+def test_cli_stops_when_database_folder_is_missing(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+    from labcourse.cli import app
+    (tmp_path / "course").mkdir()
+    monkeypatch.chdir(tmp_path / "course")
+    (tmp_path / "course" / "course.toml").write_text(f'database = "{tmp_path}/drive/lab.db"\n')
+    for command in (["cohort", "list"], ["backup"]):
+        result = CliRunner().invoke(app, command)
+        assert result.exit_code == 1, command
+        assert "database folder does not exist" in result.output
+    assert not (tmp_path / "drive").exists()

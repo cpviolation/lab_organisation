@@ -2,7 +2,9 @@
 # Relative paths are resolved against the folder containing this file.
 
 title = "Laboratorio I – Turno Beta"
-database = "~/Google Drive/My Drive/LaboratorioI/data/lab.db"
+# LAB_DRIVE = the Google Drive folder of this computer ("My Drive" / "Il mio Drive"),
+# set by setup.sh or in ~/.zshrc
+database = "$LAB_DRIVE/LaboratorioI/data/lab.db"
 output_dir = "output"
 backup_dir = "data/backups"
 # Cohort used when --cohort is not given
