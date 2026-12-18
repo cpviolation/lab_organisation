@@ -608,6 +608,19 @@ def migrate_legacy_cmd(
     )
 
 
+def port_in_use(port: int) -> bool:
+    """True if something already accepts connections on this port of this computer."""
+    import socket
+
+    for host in ("127.0.0.1", "::1"):
+        try:
+            with socket.create_connection((host, port), timeout=0.5):
+                return True
+        except OSError:
+            pass
+    return False
+
+
 @app.command("gui")
 def gui_cmd(
     port: int = typer.Option(8501, help="Port for the web interface."),
@@ -624,6 +637,9 @@ def gui_cmd(
     if not state.config_path.exists():
         fail(f"{state.config_path} not found. Run `lab init` or pass --config.")
     check_database_folder()
+    if port_in_use(port):
+        fail(f"port {port} is already in use, maybe by a GUI that is still open "
+             f"(http://localhost:{port}). Close it, or use another port: lab gui --port {port + 1}")
     script = Path(__file__).with_name("gui.py")
     env = {**os.environ, "LAB_CONFIG": str(state.config_path.resolve())}
     cmd = [sys.executable, "-m", "streamlit", "run", str(script), "--server.port", str(port),
@@ -631,9 +647,11 @@ def gui_cmd(
            "--client.toolbarMode", "minimal"]
     typer.echo(f"GUI on http://localhost:{port}  (Ctrl+C to stop)")
     try:
-        subprocess.run(cmd, env=env, check=False)
+        code = subprocess.run(cmd, env=env, check=False).returncode
     except KeyboardInterrupt:
-        pass
+        return
+    if code != 0:
+        raise typer.Exit(code)
 
 
 @app.command("backup")
